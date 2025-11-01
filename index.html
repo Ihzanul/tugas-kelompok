@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ular Tangga Teks Argumentasi</title>
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Modal Styles */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1000; 
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4); 
+            backdrop-filter: blur(5px);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto; 
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            width: 90%; 
+            max-width: 600px; /* Lebar modal diperbesar untuk penjelasan LLM */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; 
+            min-height: 100vh;
+        }
+        .primary-blue { background-color: #3b82f6; } /* Blue-500 */
+        .primary-text { color: #1d4ed8; } /* Blue-700 */
+        .hover-blue:hover { background-color: #2563eb; } /* Blue-600 */
+        
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            width: 500px;
+            height: 500px;
+            border: 4px solid #1d4ed8;
+            margin: 0 auto;
+            position: relative;
+            background-color: #e0f2fe; 
+            overflow: hidden; 
+        }
+        .tile {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 1px solid #93c5fd; 
+            font-size: 1.2rem;
+            font-weight: bold;
+            position: relative;
+            z-index: 1; 
+            background-color: #e0f2fe;
+        }
+        .start-tile { background-color: #d1fae5; } 
+        .finish-tile { background-color: #fef3c7; } 
+        .current-tile { 
+            background-color: #bfdbfe; 
+            box-shadow: inset 0 0 0 3px #3b82f6;
+            z-index: 2;
+        }
+
+        .player-token {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 3px solid #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            transition: all 0.4s ease-in-out; 
+            z-index: 10;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+
+        /* Player 1 (Orange) */
+        #player-token-1 {
+            background-color: #f97316; /* Orange-500 */
+        }
+        /* Player 2 (Emerald Green) */
+        #player-token-2 {
+            background-color: #10b981; /* Emerald Green */
+            z-index: 11; 
+        }
+
+        /* --- Custom SL Visuals (Advanced CSS) --- */
+        .snake, .ladder {
+            position: absolute;
+            z-index: 5; 
+            opacity: 0.9;
+            transition: transform 0.5s ease-in-out, opacity 0.5s;
+            transform-origin: 0 50%;
+        }
+
+        /* Ladder (Kayu bergaris) */
+        .ladder {
+            background-color: #8b4513; /* Brown wood color */
+            border: 1px solid #654321;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .ladder::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                90deg,
+                rgba(255, 255, 255, 0.5),
+                rgba(255, 255, 255, 0.5) 10px,
+                transparent 10px,
+                transparent 40px
+            );
+        }
+
+        /* Snake (Hijau bersisik) */
+        .snake {
+            background: #10b981; /* Emerald green */
+            border-radius: 50%;
+            /* Creating a simple scale pattern */
+            background-image: radial-gradient(circle, transparent 20%, rgba(255,255,255,0.3) 25%, transparent 30%),
+                              repeating-radial-gradient(circle, #059669, #10b981 10px, #047857 20px);
+            background-size: 15px 15px;
+        }
+        
+        /* Dice Animation (Unchanged, still 3D) */
+        .dice-container {
+            width: 60px;
+            height: 60px;
+            position: relative;
+            margin: 0 auto;
+            perspective: 1000px;
+        }
+        .dice {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            transform-style: preserve-3d;
+            transition: transform 1s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        .dice-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: #fff;
+            border: 2px solid #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #333;
+        }
+        .dice-dot {
+            width: 10px;
+            height: 10px;
+            background: #333;
+            border-radius: 50%;
+            position: absolute;
+        }
+        /* Penempatan dot dadu */
+        .face-1 .dice-dot:nth-child(1) { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .face-2 .dice-dot:nth-child(1) { top: 20%; left: 20%; }
+        .face-2 .dice-dot:nth-child(2) { bottom: 20%; right: 20%; }
+        .face-3 .dice-dot:nth-child(1) { top: 20%; left: 20%; }
+        .face-3 .dice-dot:nth-child(2) { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .face-3 .dice-dot:nth-child(3) { bottom: 20%; right: 20%; }
+        .face-4 .dice-dot:nth-child(1) { top: 20%; left: 20%; }
+        .face-4 .dice-dot:nth-child(2) { top: 20%; right: 20%; }
+        .face-4 .dice-dot:nth-child(3) { bottom: 20%; left: 20%; }
+        .face-4 .dice-dot:nth-child(4) { bottom: 20%; right: 20%; }
+        .face-5 .dice-dot:nth-child(1) { top: 20%; left: 20%; }
+        .face-5 .dice-dot:nth-child(2) { top: 20%; right: 20%; }
+        .face-5 .dice-dot:nth-child(3) { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .face-5 .dice-dot:nth-child(4) { bottom: 20%; left: 20%; }
+        .face-5 .dice-dot:nth-child(5) { bottom: 20%; right: 20%; }
+        .face-6 .dice-dot:nth-child(1) { top: 20%; left: 20%; }
+        .face-6 .dice-dot:nth-child(2) { top: 20%; right: 20%; }
+        .face-6 .dice-dot:nth-child(3) { top: 50%; left: 20%; transform: translateY(-50%); }
+        .face-6 .dice-dot:nth-child(4) { top: 50%; right: 20%; transform: translateY(-50%); }
+        .face-6 .dice-dot:nth-child(5) { bottom: 20%; left: 20%; }
+        .face-6 .dice-dot:nth-child(6) { bottom: 20%; right: 20%; }
+    </style>
+</head>
+<body class="p-6 md:p-12 flex justify-center items-center">
+
+    <div class="max-w-6xl mx-auto space-y-8">
+
+        <!-- Header -->
+        <header class="text-center">
+            <h1 class="text-4xl font-extrabold primary-text">ULER TANGGA: TEKS ARGUMENTASI</h1>
+            <p class="text-gray-600 mt-2">Jawab soal dengan benar untuk melempar dadu dan bergerak maju!</p>
+        </header>
+
+        <!-- Game Area (Board and Controls) -->
+        <div class="flex flex-col lg:flex-row gap-8 items-start">
+            
+            <!-- Game Board (Kiri/Tengah) -->
+            <div id="game-container" class="w-full lg:w-[500px] h-[500px] p-4 bg-white rounded-xl shadow-lg relative">
+                <div id="game-board">
+                    <!-- Player Tokens -->
+                    <div id="player-token-1" class="player-token">P1</div> 
+                    <div id="player-token-2" class="player-token">P2</div> 
+                </div>
+            </div>
+
+            <!-- Game Info & Controls (Kanan) -->
+            <div class="w-full lg:w-1/2 space-y-6">
+                
+                <div class="bg-white p-6 rounded-xl shadow-lg border-l-4 border-blue-500">
+                    <h2 class="text-2xl font-bold primary-text">Status Permainan</h2>
+                    <p class="mt-2 text-lg">Giliran: <span id="current-player-turn" class="font-bold text-orange-600">Pemain 1</span></p>
+                    <p class="mt-2 text-lg">Posisi P1 (Jingga): <span id="position-p1" class="font-bold text-orange-600">1</span></p>
+                    <p class="mt-1 text-lg">Posisi P2 (Hijau): <span id="position-p2" class="font-bold text-emerald-600">1</span></p>
+                    <div class="flex items-center gap-4 mt-4">
+                        <span class="text-lg">Hasil Dadu:</span>
+                        <div class="dice-container">
+                            <div id="animated-dice" class="dice">
+                                <div class="dice-face face-1"><span class="dice-dot"></span></div>
+                                <div class="dice-face face-2"><span class="dice-dot"></span><span class="dice-dot"></span></div>
+                                <div class="dice-face face-3"><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span></div>
+                                <div class="dice-face face-4"><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span></div>
+                                <div class="dice-face face-5"><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span></div>
+                                <div class="dice-face face-6"><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span><span class="dice-dot"></span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="primary-blue text-white p-6 rounded-xl shadow-lg text-center">
+                    <h2 class="text-2xl font-bold mb-4">Aksi Anda</h2>
+                    <!-- Tombol aksi baru: Memicu Modal Kuis -->
+                    <button id="start-quiz-button" class="bg-yellow-400 text-gray-900 font-extrabold py-3 px-10 rounded-full text-xl hover:bg-yellow-300 transition-colors duration-200" onclick="openQuizModal()">
+                        <span id="quiz-text">Jawab Soal & Mulai Giliran (Pemain 1)</span>
+                    </button>
+                    <div id="roll-feedback" class="mt-3 text-sm font-semibold h-4 text-white"></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <h2 class="text-2xl font-bold primary-text mb-3">Keterangan Papan</h2>
+                    <ul class="space-y-2 text-gray-700">
+                        <li><span class="inline-block w-4 h-4 bg-green-100 rounded-full"></span> - Start (1)</li>
+                        <li><span class="inline-block w-4 h-4 bg-fef3c7 rounded-full"></span> - Finish (25)</li>
+                        <li><span class="inline-block w-4 h-4 rounded-full" style="background-color: #8b4513;"></span> - Tangga (Naik!)</li>
+                        <li><span class="inline-block w-4 h-4 rounded-full" style="background-color: #10b981;"></span> - Ular (Turun!)</li>
+                    </ul>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    
+    <!-- Quiz Modal Component -->
+    <div id="quiz-modal" class="modal">
+        <div class="modal-content bg-white primary-text">
+            <h3 class="text-2xl font-bold mb-4">PERTANYAAN ARGUMENTASI</h3>
+            <p id="quiz-question" class="text-xl font-medium mb-6 text-gray-800"></p>
+            <div id="quiz-options" class="space-y-3">
+                <!-- Options will be injected here -->
+            </div>
+            <div id="quiz-feedback" class="mt-4 text-center text-lg font-bold h-6"></div>
+            
+            <div class="mt-6 space-y-3">
+                <!-- Fitur baru Gemini LLM -->
+                <button id="explore-concept-button" class="w-full bg-blue-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-600 transition-colors duration-200" style="display:none;" onclick="generateExplanation(this.dataset.topic)">
+                    ✨ Jelajahi Konsep Lebih Dalam
+                </button>
+                
+                <div id="explanation-output" class="p-4 bg-gray-100 rounded-lg text-sm text-gray-700" style="display:none;">
+                    <!-- Penjelasan LLM akan dimasukkan di sini -->
+                </div>
+
+                <!-- Tombol Lanjut akan dipicu setelah menjawab -->
+                <button id="next-action-button" class="primary-blue text-white font-bold py-2 px-6 rounded-lg hover-blue w-full" style="display:none;" onclick="handleQuizClosure()">
+                    Lanjut
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Win Modal Component -->
+    <div id="win-modal" class="modal">
+        <div class="modal-content bg-white text-center primary-text">
+            <h3 class="text-3xl font-extrabold mb-4 text-green-600">SELAMAT! <span id="winner-name">Pemain</span> MENANG! </h3>
+            <p class="text-xl font-medium mb-6 text-gray-800">Anda berhasil mencapai petak 25 dan menguasai Teks Argumentasi!</p>
+            <button class="bg-yellow-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-yellow-600" onclick="resetGame()">
+                Main Lagi
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Konfigurasi Gemini API ---
+        const apiKey = ""; // Dibiarkan kosong, akan diisi oleh lingkungan Canvas
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        
+        // Game Configuration
+        const TOTAL_TILES = 25;
+        const BOARD_SIZE = 5;
+        const TILE_PX = 100; // Setiap petak berukuran 100x100px (papan 500px / 5 petak)
+
+        // Game State (Diperbarui untuk multi-pemain)
+        let playerPositions = { 'P1': 1, 'P2': 1 };
+        let currentPlayerId = 'P1'; // Mulai dari Pemain 1
+        let isTurnActive = false; 
+        let lastQuizIndex = -1; 
+
+        // UI Elements
+        const boardElement = document.getElementById('game-board');
+        const tokenElement1 = document.getElementById('player-token-1');
+        const tokenElement2 = document.getElementById('player-token-2');
+        const tokenElement = { 'P1': tokenElement1, 'P2': tokenElement2 }; // Peta ID ke elemen
+        const positionDisplayP1 = document.getElementById('position-p1');
+        const positionDisplayP2 = document.getElementById('position-p2');
+        const turnDisplay = document.getElementById('current-player-turn');
+        const winnerNameDisplay = document.getElementById('winner-name');
+
+        const animatedDice = document.getElementById('animated-dice'); 
+        const startQuizButton = document.getElementById('start-quiz-button');
+        const quizTextSpan = document.getElementById('quiz-text');
+        const rollFeedback = document.getElementById('roll-feedback');
+        const quizModal = document.getElementById('quiz-modal');
+        const quizQuestion = document.getElementById('quiz-question');
+        const quizOptionsContainer = document.getElementById('quiz-options');
+        const quizFeedback = document.getElementById('quiz-feedback');
+        const nextActionButton = document.getElementById('next-action-button');
+        const winModal = document.getElementById('win-modal');
+
+        // Elemen LLM baru
+        const exploreConceptButton = document.getElementById('explore-concept-button');
+        const explanationOutput = document.getElementById('explanation-output');
+
+        // Snakes (Ular) and Ladders (Tangga) - Format: {start: end}
+        const SL_CONFIG = {
+            ladders: { 4: 15, 17: 23 },
+            snakes: { 24: 12, 20: 8, 9: 3 }
+        };
+
+        // Quiz Questions (Diperbarui dengan 'topic' untuk LLM)
+        const QUIZ_DATA = [
+            { q: "Apa fungsi dari bagian Tesis dalam Teks Argumentasi?", topic: "Tesis dalam Teks Argumentasi", a: 1, options: [{ text: "Menyimpulkan seluruh isi teks." }, { text: "Menyajikan pandangan atau opini utama penulis." }, { text: "Memberikan data statistik pendukung." }], feedback: { correct: "Betul! Tesis adalah inti dari pendapat.", incorrect: "Salah. Tesis adalah pernyataan opini utama, bukan kesimpulan." } },
+            { q: "Manakah yang merupakan Konjungsi Kausalitas?", topic: "Konjungsi Kausalitas", a: 2, options: [{ text: "Meskipun demikian" }, { text: "Di sisi lain" }, { text: "Oleh karena itu" }], feedback: { correct: "Tepat! 'Oleh karena itu' menunjukkan hubungan sebab-akibat.", incorrect: "Kurang tepat. Konjungsi kausalitas menghubungkan sebab dan hasil." } },
+            { q: "Fakta dan data digunakan dalam struktur Argumen/Bukti untuk...", topic: "Fakta dan Bukti dalam Argumen", a: 0, options: [{ text: "Memperkuat dan mendukung Tesis." }, { text: "Menutup seluruh pembahasan." }, { text: "Menarik perhatian pembaca." }], feedback: { correct: "Benar! Bukti adalah penopang Tesis.", incorrect: "Argumen berfungsi untuk memperkuat Tesis." } },
+            { q: "Bagian manakah yang berfungsi mengulang kembali Tesis di akhir teks?", topic: "Penegasan Ulang Pendapat (Reiterasi)", a: 0, options: [{ text: "Penegasan Ulang Pendapat (Reiterasi)." }, { text: "Tesis Awal." }, { text: "Kalimat Utama Argumen." }], feedback: { correct: "Ya, Penegasan Ulang adalah bagian penutup.", incorrect: "Salah. Bagian penutup disebut Penegasan Ulang (Reiterasi)." } },
+            { q: "Kata 'itu' dalam kalimat 'Masalah lingkungan hidup sangat kompleks. Kami harus mencari solusi untuk masalah **itu**.' berfungsi sebagai:", topic: "Kata Rujukan (Referensi)", a: 1, options: [{ text: "Kata Hubung." }, { text: "Kata Rujukan." }, { text: "Kata Sifat." }], feedback: { correct: "Tepat! 'Itu' merujuk pada 'Masalah lingkungan hidup'.", incorrect: "Coba lagi. 'Itu' digunakan untuk merujuk pada frasa yang sudah disebutkan." } },
+            { q: "Ciri bahasa Teks Argumentasi yang memuat keyakinan penulis disebut...", topic: "Kata Modalitas", a: 2, options: [{ text: "Kalimat naratif." }, { text: "Majas perbandingan." }, { text: "Kata modalitas (misalnya: harus, wajib, perlu)." }], feedback: { correct: "Betul! Kata modalitas menunjukkan kepastian atau keharusan penulis.", incorrect: "Salah. Ciri bahasa yang menunjukkan keyakinan adalah kata modalitas." } }
+        ];
+        
+        // --- Fungsi Utilitas ---
+
+        /**
+         * Fungsi utilitas untuk memanggil Gemini API dengan backoff eksponensial.
+         * Digunakan untuk memanggil fitur 'Jelajahi Konsep'.
+         */
+        async function callGeminiApi(payload, maxRetries = 3, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                        if (text) {
+                            return text;
+                        } else {
+                            throw new Error("Response structure invalid or empty text.");
+                        }
+                    } else if (response.status === 429) {
+                        // Too Many Requests, try again with backoff
+                        await new Promise(resolve => setTimeout(resolve, delay * (2 ** i)));
+                        continue;
+                    } else {
+                        throw new Error(`API returned status ${response.status}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        console.error("Gemini API call failed after multiple retries:", error);
+                        throw new Error("Gagal mengambil penjelasan dari LLM.");
+                    }
+                    // Continue to next retry
+                }
+            }
+        }
+
+        /**
+         * Memanggil LLM untuk menghasilkan penjelasan mendalam tentang suatu topik.
+         */
+        async function generateExplanation(topic) {
+            explanationOutput.style.display = 'block';
+            explanationOutput.innerHTML = '<div class="text-center text-blue-600 font-semibold flex items-center justify-center space-x-2"><svg class="animate-spin h-5 w-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span>Menggenerasi penjelasan tentang "' + topic + '"...</span></div>';
+
+            const systemPrompt = "Anda adalah tutor ahli bahasa Indonesia. Berikan penjelasan yang ringkas (maksimal 3 kalimat) dan mudah dipahami tentang konsep bahasa Indonesia yang diminta, berikan satu contoh singkat.";
+            const userQuery = `Jelaskan konsep: ${topic}.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            try {
+                const explanation = await callGeminiApi(payload);
+                explanationOutput.innerHTML = `
+                    <h4 class="font-bold mb-2 text-blue-700">Konsep: ${topic}</h4>
+                    <p>${explanation}</p>
+                `;
+            } catch (error) {
+                explanationOutput.innerHTML = `<p class="text-red-500 font-semibold">Error: Gagal memuat penjelasan.</p>`;
+            }
+        }
+
+
+        // Konversi nomor petak ke koordinat grid (0-indeks)
+        function tileToCoords(tileNumber) {
+            const index = tileNumber - 1;
+            const row = Math.floor(index / BOARD_SIZE); 
+            let col = index % BOARD_SIZE;
+            if (row % 2 !== 0) {
+                col = BOARD_SIZE - 1 - col;
+            }
+            const y = BOARD_SIZE - 1 - row;
+            const x = col;
+            return { x, y };
+        }
+
+        // Mendapatkan posisi piksel tengah petak
+        function getTileCenterPx(tileNum) {
+            const coords = tileToCoords(tileNum);
+            return {
+                x: coords.x * TILE_PX + TILE_PX / 2,
+                y: coords.y * TILE_PX + TILE_PX / 2
+            };
+        }
+
+        // Menampilkan hasil lemparan dadu 3D
+        function showDiceFace(number) {
+            let rotation = '';
+            switch (number) {
+                case 1: rotation = 'rotateX(0deg) rotateY(0deg)'; break;
+                case 2: rotation = 'rotateX(-90deg) rotateY(0deg)'; break;
+                case 3: rotation = 'rotateY(90deg) rotateX(0deg)'; break;
+                case 4: rotation = 'rotateY(-90deg) rotateX(0deg)'; break;
+                case 5: rotation = 'rotateX(90deg) rotateY(0deg)'; break;
+                case 6: rotation = 'rotateX(0deg) rotateY(180deg)'; break;
+                default: rotation = 'rotateX(0deg) rotateY(0deg)'; break; 
+            }
+            animatedDice.style.transform = `translateZ(-30px) ${rotation}`;
+        }
+
+        // --- Game Logic Functions ---
+
+        // Menggambar papan permainan
+        function renderBoard() {
+            boardElement.innerHTML = ''; 
+            
+            for (let i = 1; i <= TOTAL_TILES; i++) {
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                tile.id = `tile-${i}`;
+                tile.textContent = i;
+                
+                if (i === 1) tile.classList.add('start-tile');
+                else if (i === TOTAL_TILES) tile.classList.add('finish-tile');
+
+                const coords = tileToCoords(i);
+                tile.style.gridRow = `${coords.y + 1}`;
+                tile.style.gridColumn = `${coords.x + 1}`;
+                boardElement.appendChild(tile);
+            }
+
+            renderSLVisuals();
+            
+            // Tambahkan kembali pin pemain
+            boardElement.appendChild(tokenElement1);
+            boardElement.appendChild(tokenElement2);
+            
+            moveTokenTo(playerPositions['P1'], false, 'P1'); 
+            moveTokenTo(playerPositions['P2'], false, 'P2'); 
+
+            updatePositionDisplay();
+            highlightCurrentTile();
+        }
+
+        // Menggambar ular dan tangga secara visual
+        function renderSLVisuals() {
+            boardElement.querySelectorAll('.snake, .ladder').forEach(el => el.remove());
+
+            const drawSL = (startTile, endTile, type) => {
+                const start = getTileCenterPx(startTile);
+                const end = getTileCenterPx(endTile);
+
+                const dx = end.x - start.x;
+                const dy = end.y - start.y;
+                const length = Math.sqrt(dx * dx + dy * dy);
+                const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+                const slElement = document.createElement('div');
+                slElement.className = type;
+                slElement.style.width = `${length}px`;
+                slElement.style.height = (type === 'ladder' ? '20px' : '15px'); 
+                slElement.style.left = `${start.x}px`;
+                slElement.style.top = `${start.y}px`;
+                slElement.style.transformOrigin = '0 50%';
+                slElement.style.transform = `translateY(-50%) rotate(${angle}deg)`;
+                boardElement.appendChild(slElement);
+            };
+
+            for (const start in SL_CONFIG.ladders) {
+                drawSL(parseInt(start), SL_CONFIG.ladders[start], 'ladder');
+            }
+            for (const start in SL_CONFIG.snakes) {
+                drawSL(parseInt(start), SL_CONFIG.snakes[start], 'snake');
+            }
+        }
+
+        // Memindahkan pin pemain
+        function moveTokenTo(tileNum, animate = true, playerId) {
+            const center = getTileCenterPx(tileNum);
+            const currentToken = tokenElement[playerId];
+            
+            // Offset token agar tidak bertumpuk
+            const xOffset = playerId === 'P1' ? -8 : 8; 
+            
+            const xPos = center.x - 15 + xOffset; 
+            const yPos = center.y - 15;
+
+            currentToken.style.transform = `translate(${xPos}px, ${yPos}px)`;
+            if (!animate) {
+                currentToken.style.transition = 'none';
+            } else {
+                currentToken.style.transition = 'all 0.4s ease-in-out';
+            }
+        }
+
+        // Memperbarui tampilan posisi dan giliran
+        function updatePositionDisplay() {
+            positionDisplayP1.textContent = playerPositions['P1'];
+            positionDisplayP2.textContent = playerPositions['P2'];
+
+            const playerName = currentPlayerId === 'P1' ? 'Pemain 1' : 'Pemain 2';
+            const playerColor = currentPlayerId === 'P1' ? 'text-orange-600' : 'text-emerald-600';
+            
+            turnDisplay.textContent = playerName;
+            turnDisplay.className = `font-bold ${playerColor}`; 
+            positionDisplayP1.classList.toggle('font-bold', currentPlayerId === 'P1');
+            positionDisplayP2.classList.toggle('font-bold', currentPlayerId === 'P2');
+        }
+
+        // Menyorot petak pemain yang sedang bergerak
+        function highlightCurrentTile() {
+            boardElement.querySelectorAll('.tile').forEach(tile => {
+                tile.classList.remove('current-tile');
+            });
+            // Hanya sorot petak pemain yang sedang mendapat giliran
+            const currentTileElement = document.getElementById(`tile-${playerPositions[currentPlayerId]}`);
+            if (currentTileElement) {
+                currentTileElement.classList.add('current-tile');
+            }
+        }
+
+        // Mengganti giliran pemain
+        function switchPlayerTurn() {
+            currentPlayerId = currentPlayerId === 'P1' ? 'P2' : 'P1';
+            updatePositionDisplay();
+            highlightCurrentTile();
+        }
+        
+        /**
+         * Titik masuk baru untuk giliran pemain: membuka kuis.
+         */
+        function openQuizModal() {
+            if (isTurnActive) return;
+            isTurnActive = true;
+            startQuizButton.disabled = true;
+            rollFeedback.textContent = '';
+            
+            // Pilih pertanyaan secara acak
+            let newIndex;
+            do {
+                newIndex = Math.floor(Math.random() * QUIZ_DATA.length);
+            } while (newIndex === lastQuizIndex && QUIZ_DATA.length > 1);
+            
+            const quiz = QUIZ_DATA[newIndex];
+            lastQuizIndex = newIndex;
+
+            quizQuestion.textContent = quiz.q;
+            quizOptionsContainer.innerHTML = '';
+            quizFeedback.textContent = '';
+            nextActionButton.style.display = 'none';
+            exploreConceptButton.style.display = 'none'; // Sembunyikan tombol LLM saat kuis dibuka
+            explanationOutput.style.display = 'none';
+            explanationOutput.innerHTML = '';
+
+            nextActionButton.dataset.quizIndex = newIndex;
+
+            quiz.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.className = 'w-full text-left p-3 border border-blue-300 rounded-lg bg-white text-gray-800 hover:bg-blue-100 transition-colors duration-200';
+                button.textContent = option.text;
+                button.onclick = () => checkQuizAnswer(index, quiz.topic);
+                quizOptionsContainer.appendChild(button);
+            });
+
+            quizModal.style.display = 'flex';
+            rollFeedback.textContent = `Pemain ${currentPlayerId === 'P1' ? '1' : '2'} perlu menjawab soal!`;
+        }
+
+        /**
+         * Memeriksa jawaban kuis dan menampilkan umpan balik.
+         * @param {number} selectedIndex 
+         * @param {string} topic Topik pertanyaan untuk LLM.
+         */
+        function checkQuizAnswer(selectedIndex, topic) {
+            const quizIndex = parseInt(nextActionButton.dataset.quizIndex);
+            const quiz = QUIZ_DATA[quizIndex];
+            const isCorrect = selectedIndex === quiz.a;
+
+            const buttons = quizOptionsContainer.querySelectorAll('button');
+            buttons.forEach((btn, index) => {
+                btn.disabled = true; 
+                if (index === quiz.a) {
+                    btn.classList.add('bg-green-500', 'text-white');
+                } else if (index === selectedIndex && !isCorrect) {
+                    btn.classList.add('bg-red-500', 'text-white');
+                }
+            });
+
+            if (isCorrect) {
+                quizFeedback.innerHTML = `<span class="text-green-600">${quiz.feedback.correct}</span><br>Jawaban benar! Dadu akan dilempar!`;
+            } else {
+                quizFeedback.innerHTML = `<span class="text-red-600">${quiz.feedback.incorrect}</span><br>Jawaban salah. Giliran berakhir.`;
+            }
+            
+            nextActionButton.dataset.isCorrect = isCorrect;
+            nextActionButton.style.display = 'block';
+            
+            // Tampilkan tombol LLM dan atur topiknya
+            exploreConceptButton.style.display = 'block';
+            exploreConceptButton.dataset.topic = topic; 
+        }
+
+        /**
+         * Menutup kuis dan memulai lemparan dadu/pergerakan jika jawaban benar.
+         */
+        async function handleQuizClosure() {
+            const isCorrect = nextActionButton.dataset.isCorrect === 'true';
+            quizModal.style.display = 'none';
+
+            if (isCorrect) {
+                await startRollAndMove();
+            } else {
+                rollFeedback.textContent = 'Jawaban salah. Giliran lawan.';
+                finishTurn(); 
+            }
+        }
+
+        /**
+         * Melempar dadu dan memulai pergerakan. Hanya dipanggil setelah jawaban kuis benar.
+         */
+        async function startRollAndMove() {
+            
+            // Animasi lempar dadu
+            animatedDice.style.transition = 'transform 1s linear';
+            animatedDice.style.transform = `translateZ(-30px) rotateX(${Math.random() * 360 + 720}deg) rotateY(${Math.random() * 360 + 720}deg) rotateZ(${Math.random() * 360 + 720}deg)`; 
+            
+            await new Promise(resolve => setTimeout(resolve, 1000)); 
+
+            const roll = Math.floor(Math.random() * 6) + 1;
+            showDiceFace(roll); 
+            animatedDice.style.transition = 'transform 1s cubic-bezier(0.175, 0.885, 0.32, 1.275)'; 
+
+            rollFeedback.textContent = `Pemain ${currentPlayerId === 'P1' ? '1' : '2'} mendapat angka ${roll}! Sedang bergerak...`;
+            
+            let targetPosition = playerPositions[currentPlayerId] + roll;
+
+            // Mencegah melewati garis finish
+            if (targetPosition > TOTAL_TILES) {
+                rollFeedback.textContent = `Pemain ${currentPlayerId === 'P1' ? '1' : '2'} mendapat angka ${roll}, tetapi harus mendapatkan ${TOTAL_TILES - playerPositions[currentPlayerId]} untuk menang! Giliran lawan.`;
+                finishTurn();
+                return;
+            }
+            
+            // Lakukan animasi pergerakan
+            await animateMovement(targetPosition, roll);
+            
+            // Cek petak pendaratan (Menang atau SL)
+            await checkLandingTile(targetPosition);
+
+            // Giliran berakhir setelah semua pergerakan selesai
+            rollFeedback.textContent = `Pemain ${currentPlayerId === 'P1' ? '1' : '2'} berada di petak ${playerPositions[currentPlayerId]}. Giliran selanjutnya.`;
+            finishTurn();
+        }
+
+
+        /**
+         * Menganimasikan pergerakan pin selangkah demi selangkah.
+         */
+        async function animateMovement(targetPosition, diceRoll) {
+            return new Promise(resolve => {
+                let steps = diceRoll;
+                const moveStep = () => {
+                    if (steps <= 0) {
+                        resolve();
+                        return;
+                    }
+                    
+                    playerPositions[currentPlayerId]++;
+                    moveTokenTo(playerPositions[currentPlayerId], true, currentPlayerId);
+                    updatePositionDisplay();
+                    highlightCurrentTile();
+                    steps--;
+                    setTimeout(moveStep, 400); 
+                };
+                moveStep();
+            });
+        }
+
+        /**
+         * Memeriksa efek dari petak pendaratan (Menang atau SL).
+         */
+        async function checkLandingTile(position) {
+            playerPositions[currentPlayerId] = position;
+            highlightCurrentTile(); 
+
+            if (position === TOTAL_TILES) {
+                winnerNameDisplay.textContent = currentPlayerId === 'P1' ? 'Pemain 1 (Jingga)' : 'Pemain 2 (Hijau)';
+                setTimeout(() => winModal.style.display = 'flex', 500);
+            } else {
+                await checkSL(position);
+            }
+        }
+
+        /**
+         * Memeriksa apakah posisi saat ini adalah Ular atau Tangga dan menganimasikan pergerakan.
+         */
+        async function checkSL(position) {
+            return new Promise(resolve => {
+                let newPosition = position;
+                let feedbackText = '';
+                const playerName = currentPlayerId === 'P1' ? '1' : '2';
+
+                if (SL_CONFIG.ladders[position]) {
+                    newPosition = SL_CONFIG.ladders[position];
+                    feedbackText = `HEBAT! Pemain ${playerName} naik Tangga dari petak ${position} ke ${newPosition}!`;
+                    rollFeedback.textContent = feedbackText;
+                } else if (SL_CONFIG.snakes[position]) {
+                    newPosition = SL_CONFIG.snakes[position];
+                    feedbackText = `OH TIDAK! Pemain ${playerName} bertemu Ular! Turun dari petak ${position} ke ${newPosition}.`;
+                    rollFeedback.textContent = feedbackText;
+                }
+
+                if (newPosition !== position) {
+                    setTimeout(() => {
+                        playerPositions[currentPlayerId] = newPosition;
+                        moveTokenTo(playerPositions[currentPlayerId], true, currentPlayerId);
+                        updatePositionDisplay();
+                        highlightCurrentTile();
+                        setTimeout(resolve, 600); 
+                    }, 800); 
+                } else {
+                    resolve(); 
+                }
+            });
+        }
+
+        /**
+         * Mengatur ulang status kontrol setelah giliran.
+         */
+        function finishTurn() {
+            isTurnActive = false;
+            
+            // Hanya ganti pemain jika permainan belum berakhir
+            if (playerPositions[currentPlayerId] !== TOTAL_TILES) {
+                switchPlayerTurn();
+            }
+            startQuizButton.disabled = false;
+            quizTextSpan.textContent = `Jawab Soal & Mulai Giliran (${currentPlayerId === 'P1' ? 'Pemain 1' : 'Pemain 2'})`;
+        }
+
+        /**
+         * Mengatur ulang seluruh permainan.
+         */
+        function resetGame() {
+            playerPositions = { 'P1': 1, 'P2': 1 };
+            currentPlayerId = 'P1';
+            isTurnActive = false;
+            winModal.style.display = 'none';
+            rollFeedback.textContent = '';
+            showDiceFace(1); 
+            renderBoard(); 
+            finishTurn();
+        }
+
+        // Inisialisasi permainan
+        document.addEventListener('DOMContentLoaded', () => {
+            renderBoard();
+            showDiceFace(1); 
+            // Pindahkan pin ke posisi awal
+            moveTokenTo(playerPositions['P1'], false, 'P1'); 
+            moveTokenTo(playerPositions['P2'], false, 'P2'); 
+            quizTextSpan.textContent = 'Jawab Soal & Mulai Giliran (Pemain 1)';
+            rollFeedback.textContent = 'Giliran Pemain 1.';
+        });
+    </script>
+</body>
+</html>
